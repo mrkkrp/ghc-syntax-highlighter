@@ -4,8 +4,9 @@ module GHC.SyntaxHighlighterSpec (spec) where
 
 import Data.Text (Text)
 import Data.Text.IO qualified as T
-import GHC.SyntaxHighlighter
 import Test.Hspec
+
+import GHC.SyntaxHighlighter
 
 spec :: Spec
 spec = describe "tokenizeHaskell" $ do
