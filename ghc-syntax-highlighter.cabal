@@ -30,17 +30,16 @@ flag dev
   default: False
   manual: True
 
-library
-  exposed-modules: GHC.SyntaxHighlighter
+common shared
   default-language: GHC2021
   build-depends:
     base >=4.17 && <5,
-    ghc-lib-parser >=9.14 && <9.15,
     text >=0.2 && <2.2,
+
+  ghc-options: -Wall
 
   if flag(dev)
     ghc-options:
-      -Wall
       -Werror
       -Wredundant-constraints
       -Wpartial-fields
@@ -48,33 +47,21 @@ library
       -haddock
       -Winvalid-haddock
   else
-    ghc-options:
-      -O2
-      -Wall
+    ghc-options: -O2
+
+library
+  import: shared
+  exposed-modules: GHC.SyntaxHighlighter
+  build-depends:
+    ghc-lib-parser >=9.14 && <9.15
 
 test-suite tests
+  import: shared
   type: exitcode-stdio-1.0
   main-is: Spec.hs
   build-tool-depends: hspec-discover:hspec-discover >=2 && <3
   hs-source-dirs: tests
   other-modules: GHC.SyntaxHighlighterSpec
-  default-language: GHC2021
   build-depends:
-    base >=4.17 && <5,
     ghc-syntax-highlighter,
     hspec >=2 && <3,
-    text >=0.2 && <2.2,
-
-  if flag(dev)
-    ghc-options:
-      -Wall
-      -Werror
-      -Wredundant-constraints
-      -Wpartial-fields
-      -Wunused-packages
-      -haddock
-      -Winvalid-haddock
-  else
-    ghc-options:
-      -O2
-      -Wall
