@@ -15,6 +15,8 @@ spec = describe "tokenizeHaskell" $ do
   it "parses an explicit forall" (withFile "data/Forall.hs" explicitForall)
   it "parses lambda case correctly" (withFile "data/LambdaCase.hs" lambdaCase)
   it "parses file header pragmas correctly" (withFile "data/Pragmas.hs" pragmas)
+  it "parses multiline strings" $
+    withFile "data/MultilineStrings.hs" multilineStrings
 
 withFile :: FilePath -> [(Token, Text)] -> Expectation
 withFile path toks = do
@@ -222,5 +224,21 @@ pragmas =
     (SpaceTok, " "),
     (SymbolTok, "("),
     (SymbolTok, ")"),
+    (SpaceTok, "\n")
+  ]
+
+multilineStrings :: [(Token, Text)]
+multilineStrings =
+  [ (VariableTok, "foo"),
+    (SpaceTok, " "),
+    (SymbolTok, "::"),
+    (SpaceTok, " "),
+    (ConstructorTok, "String"),
+    (SpaceTok, "\n"),
+    (VariableTok, "foo"),
+    (SpaceTok, " "),
+    (SymbolTok, "="),
+    (SpaceTok, " "),
+    (StringTok, "\"\"\"\n  hello\n  world\n  \"\"\""),
     (SpaceTok, "\n")
   ]

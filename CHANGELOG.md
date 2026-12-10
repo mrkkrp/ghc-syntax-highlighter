@@ -1,3 +1,8 @@
+## Unreleased
+
+* Fixed the bug when `tokenizeHaskell` returned `Nothing` for code with
+  multiline string literals (`MultilineStrings`).
+
 ## GHC syntax highlighter 0.0.14.0
 
 * Uses `ghc-lib-parser-9.14.x.x`.
