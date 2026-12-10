@@ -479,5 +479,6 @@ enabledExts =
     TypeApplications,
     StaticPointers,
     NumericUnderscores,
-    StarIsType
+    StarIsType,
+    MultilineStrings
   ]
