@@ -22,12 +22,13 @@ module GHC.SyntaxHighlighter
     Loc (..),
     tokenizeHaskell,
     tokenizeHaskellLoc,
+    tokenizeHaskellWithLoc,
   )
 where
 
 import Control.Monad
 import Data.List (unfoldr)
-import Data.Maybe (isJust)
+import Data.Maybe (isJust, mapMaybe)
 import Data.Text (Text)
 import Data.Text qualified as T
 import GHC.Data.EnumSet qualified as ES
@@ -81,6 +82,10 @@ data Token
 --     * Line number of end position of a span
 --     * Column number of end position of a span
 --
+-- As in GHC, lines and columns start at 1, a tab advances the column to
+-- the next multiple of 8 plus 1, and the end position is that of the
+-- character after the span.
+--
 -- @since 0.0.2.0
 data Loc = Loc !Int !Int !Int !Int
   deriving (Eq, Ord, Show)
@@ -97,15 +102,36 @@ data Loc = Loc !Int !Int !Int !Int
 -- program, so as long as the lexer can decompose your input (most of the
 -- time), it'll return something in 'Just'.
 tokenizeHaskell :: Text -> Maybe [(Token, Text)]
-tokenizeHaskell input = sliceInputStream input <$> tokenizeHaskellLoc input
+tokenizeHaskell input =
+  fmap (\(t, _, chunk) -> (t, chunk)) <$> tokenizeHaskellWithLoc input
 
--- | Replace 'Loc' locations with actual chunks of input 'Text'.
-sliceInputStream :: Text -> [(Token, Loc)] -> [(Token, Text)]
+-- | Similar to 'tokenizeHaskell', but instead of 'Text' chunks provides
+-- locations of corresponding spans in the given input stream. White space
+-- between the tokens is left out.
+--
+-- @since 0.0.2.0
+tokenizeHaskellLoc :: Text -> Maybe [(Token, Loc)]
+tokenizeHaskellLoc input = mapMaybe located <$> tokenizeHaskellWithLoc input
+  where
+    located (SpaceTok, _, _) = Nothing
+    located (t, l, _) = Just (t, l)
+
+-- | Similar to 'tokenizeHaskell', but provides the location of every chunk
+-- along with it. Chunks of white space are located too, so that every chunk
+-- starts where the previous one ends.
+--
+-- @since 0.0.15.0
+tokenizeHaskellWithLoc :: Text -> Maybe [(Token, Loc, Text)]
+tokenizeHaskellWithLoc input = sliceInputStream input <$> lexHaskell input
+
+-- | Attach to located tokens their chunks of the input 'Text', and add the
+-- located chunks of white space between and after them.
+sliceInputStream :: Text -> [(Token, Loc)] -> [(Token, Loc, Text)]
 sliceInputStream input toks = unfoldr sliceOnce (initText' input, toks)
   where
     sliceOnce (txt, []) = do
       (txt', chunk) <- tryFetchRest txt
-      return ((SpaceTok, chunk), (txt', []))
+      return ((SpaceTok, spanLoc txt txt', chunk), (txt', []))
     sliceOnce (txt, tss@((t, l) : ts)) =
       case tryFetchSpace txt l of
         Nothing ->
@@ -116,16 +142,13 @@ sliceInputStream input toks = unfoldr sliceOnce (initText' input, toks)
                     then PragmaTok
                     else CommentTok
                 tok -> tok
-           in Just ((t', chunk), (txt', ts))
+           in Just ((t', l, chunk), (txt', ts))
         Just (txt', chunk) ->
-          Just ((SpaceTok, chunk), (txt', tss))
+          Just ((SpaceTok, spanLoc txt txt', chunk), (txt', tss))
 
--- | Similar to 'tokenizeHaskell', but instead of 'Text' chunks provides
--- locations of corresponding spans in the given input stream.
---
--- @since 0.0.2.0
-tokenizeHaskellLoc :: Text -> Maybe [(Token, Loc)]
-tokenizeHaskellLoc input =
+-- | Tokenize Haskell source code with the lexer of GHC.
+lexHaskell :: Text -> Maybe [(Token, Loc)]
+lexHaskell input =
   case L.unP pLexer parseState of
     L.PFailed{} -> Nothing
     L.POk _ x -> Just x
@@ -411,7 +434,9 @@ tryFetchRest :: Text' -> Maybe (Text', Text)
 tryFetchRest (Text' l c txt) =
   if T.null txt
     then Nothing
-    else Just (Text' l c "", txt)
+    else
+      let (l', c') = T.foldl' (\(!l'', !c'') -> advance l'' c'') (l, c) txt
+       in Just (Text' l' c' "", txt)
 
 -- | Fetch a span at 'Loc'.
 fetchSpan :: Text' -> Loc -> (Text', Text)
@@ -431,12 +456,21 @@ reachLoc txt@(Text' _ _ original) l c =
       f (Text' l' c' s) = do
         guard (l' < l || c' < c)
         (ch, s') <- T.uncons s
-        let (l'', c'') = case ch of
-              '\n' -> (l' + 1, 1)
-              '\t' -> (l', c' + 8 - ((c' - 1) `rem` 8))
-              _ -> (l', c' + 1)
+        let (l'', c'') = advance l' c' ch
         return (ch, Text' l'' c'' s')
    in (Text' l c (T.drop (T.length chunk) original), chunk)
+
+-- | Advance a line\/column location past a character as the lexer of GHC
+-- does.
+advance :: Int -> Int -> Char -> (Int, Int)
+advance l c = \case
+  '\n' -> (l + 1, 1)
+  '\t' -> (l, c + 8 - ((c - 1) `rem` 8))
+  _ -> (l, c + 1)
+
+-- | Return the location of the span between two positions of 'Text''.
+spanLoc :: Text' -> Text' -> Loc
+spanLoc (Text' sl sc _) (Text' el ec _) = Loc sl sc el ec
 
 ----------------------------------------------------------------------------
 -- Pragmas detection
