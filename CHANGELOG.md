@@ -3,6 +3,12 @@
 * Fixed the bug when `tokenizeHaskell` returned `Nothing` for code with
   multiline string literals (`MultilineStrings`).
 
+* Added `tokenizeHaskellWithLoc`, which gives the location of every chunk
+  of the input along with the chunk, including the chunks of white space.
+
+* `tokenizeHaskellLoc` now tags `LANGUAGE` and `OPTIONS_GHC` pragmas with
+  `PragmaTok` rather than `CommentTok`, as `tokenizeHaskell` does.
+
 ## GHC syntax highlighter 0.0.14.0
 
 * Uses `ghc-lib-parser-9.14.x.x`.
